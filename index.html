@@ -137,12 +137,7 @@ function vPainel(){
   `<details class="card"><summary>Ajustar metas de carga horária do curso</summary><div class="row">${labels.map(([k,l])=>`<label class="muted">${l}<br><input type="number" value="${C[k]}" style="width:100px" onchange="S.cargas.${k}=+this.value||0;save();render()"></label>`).join('')}</div></details>`+
   (S.cursos.length?`<div class="card"><h2>Disponíveis para cursar</h2>${prox.length?prox.map(c=>`<div class="row"><b>${esc(c.nome)}</b><span class="tag">${c.ch}h</span>${c.fase?`<span class="tag">Fase ${esc(c.fase)}</span>`:''}</div>`).join(''):'<p class="muted">Nenhuma disciplina pendente liberada.</p>'}</div>`:'');
 }
-function vDisc(){
-  const q=norm(qDisc),base=S.cursos.filter(c=>!q||norm([c.nome,c.cod,c.fase?'fase '+c.fase:'',(c.prereq||[]).join(' ')].join(' ')).includes(q));
-  const fases=[...new Set(base.map(c=>c.fase||'—'))].sort((a,b)=>a.localeCompare(b,'pt',{numeric:true}));
-  const list=fases.map(f=>{
-    const cs=base.filter(c=>(c.fase||'—')===f);
-    return `<h2 style="margin-top:16px">${f==='—'?'Sem fase definida':'Fase '+esc(f)} <span class="muted">· ${cs.reduce((a,c)=>a+c.ch,0)}h</span></h2>`+cs.map(c=>{
+function discCard(c){
       if(editId===c.id)return editForm(c);
       const p=prereqOk(c),lock=!done(c)&&!p.ok;
       return `<div class="disc ${done(c)?'ok':''} ${lock?'lock':''}"><div class="top"><div><b>${esc(c.nome)}</b> ${c.cod?`<span class="muted">${esc(c.cod)}</span>`:''}</div>
@@ -150,11 +145,20 @@ function vDisc(){
       <select onchange="setSt('${c.id}',this.value)"><option value="pendente" ${c.status==='pendente'?'selected':''}>Pendente</option><option value="cursando" ${c.status==='cursando'?'selected':''}>Cursando</option><option value="concluida" ${done(c)?'selected':''}>Concluída</option></select>
       <button class="g" onclick="editC('${c.id}')" title="Editar">✎</button><button class="g" onclick="delC('${c.id}')" title="Remover">✕</button></div></div>
       ${c.prereq&&c.prereq.length?`<div class="muted">Pré-requisitos: ${c.prereq.map(esc).join(', ')}${lock?` · faltam: <b>${p.miss.map(esc).join(', ')}</b>`:''}</div>`:''}
-      ${c.ementa?`<details><summary class="muted">Ementa / conteúdo</summary><div class="muted">${esc(c.ementa)}</div></details>`:''}</div>`}).join('');
+      ${c.ementa?`<details><summary class="muted">Ementa / conteúdo</summary><div class="muted">${esc(c.ementa)}</div></details>`:''}</div>`
+}
+function vDisc(){
+  const q=norm(qDisc),base=S.cursos.filter(c=>!q||norm([c.nome,c.cod,c.fase?'fase '+c.fase:'',(c.prereq||[]).join(' ')].join(' ')).includes(q));
+  const obr=base.filter(c=>c.obrig!==false),opt=base.filter(c=>c.obrig===false);
+  const fases=[...new Set(obr.map(c=>c.fase||'—'))].sort((a,b)=>a.localeCompare(b,'pt',{numeric:true}));
+  const list=fases.map(f=>{
+    const cs=obr.filter(c=>(c.fase||'—')===f);
+    return `<h2 style="margin-top:16px">${f==='—'?'Sem fase definida':'Fase '+esc(f)} <span class="muted">· ${cs.reduce((a,c)=>a+c.ch,0)}h</span></h2>`+cs.map(c=>discCard(c)).join('');
   }).join('');
+  const optList=opt.length?`<h2 style="margin-top:26px;padding-top:14px;border-top:2px solid var(--bd)">Optativas <span class="muted">· ${opt.length} disciplina${opt.length>1?'s':''} · ${opt.filter(done).reduce((a,c)=>a+c.ch,0)}h concluídas de ${opt.reduce((a,c)=>a+c.ch,0)}h</span></h2>`+opt.map(c=>discCard(c)).join(''):'';
   return `<div class="stk"><input id="qd" type="search" placeholder="🔍 Pesquisar disciplina, código, fase ou pré-requisito" value="${esc(qDisc)}" oninput="qSearch(this.value)" style="width:100%"></div>${q&&!base.length?'<p class="muted">Nenhuma disciplina encontrada.</p>':''}<div class="card"><h2>Adicionar disciplina</h2><div class="row">
   <input id="nn" placeholder="Nome" style="flex:2;min-width:160px"><input id="nc" placeholder="Código" style="width:90px"><input id="nh" type="number" placeholder="Horas" style="width:90px"><input id="nf" placeholder="Fase" style="width:70px">
-  <input id="np" placeholder="Pré-requisitos (separe por vírgula)" style="flex:2;min-width:160px"><button class="b" onclick="addC()">Adicionar</button></div></div>`+(list||'<p class="muted">Nenhuma disciplina ainda.</p>');
+  <input id="np" placeholder="Pré-requisitos (separe por vírgula)" style="flex:2;min-width:160px"><label class="muted"><input type="checkbox" id="no"> Optativa</label><button class="b" onclick="addC()">Adicionar</button></div></div>`+((list||optList)?list+optList:'<p class="muted">Nenhuma disciplina ainda.</p>');
 }
 let editId=null;
 function editForm(c){
@@ -174,7 +178,7 @@ window.saveC=id=>{
 };
 window.addC=()=>{
   const nome=$('#nn').value.trim(),ch=+$('#nh').value;if(!nome||!ch)return;
-  S.cursos.push({id:uid(),nome,cod:$('#nc').value.trim(),ch,fase:$('#nf').value.trim(),prereq:$('#np').value.split(',').map(s=>s.trim()).filter(Boolean),status:'pendente',obrig:true,ementa:''});
+  S.cursos.push({id:uid(),nome,cod:$('#nc').value.trim(),ch,fase:$('#nf').value.trim(),prereq:$('#np').value.split(',').map(s=>s.trim()).filter(Boolean),status:'pendente',obrig:!($('#no')&&$('#no').checked),ementa:''});
   save();render()};
 window.setSt=(id,v)=>{S.cursos.find(c=>c.id===id).status=v;save();render()};
 window.delC=id=>{S.cursos=S.cursos.filter(c=>c.id!==id);save();render()};
@@ -257,12 +261,12 @@ function vPpc(){
   <textarea id="ptx" placeholder="Fase 1&#10;Algoritmos 60h&#10;Pré-requisito: -"></textarea>
   <div class="row"><button class="b" onclick="parsePpc()">Extrair disciplinas</button></div></div>
   ${draft.length?`<div class="card"><h2>2. Revise (${draft.length} encontradas)</h2><p class="muted">Corrija o que precisar e desmarque o que não for disciplina.</p>
-  <div class="scroll"><table><tr><th></th><th>Fase</th><th>Nome</th><th>Horas</th><th>Pré-requisitos</th></tr>
+  <div class="scroll"><table><tr><th></th><th>Fase</th><th>Nome</th><th>Horas</th><th>Pré-requisitos</th><th>Optativa</th></tr>
   ${draft.map((d,i)=>`<tr><td><input type="checkbox" ${d.on?'checked':''} onchange="draft[${i}].on=this.checked"></td>
   <td><input style="width:50px" value="${esc(d.fase)}" onchange="draft[${i}].fase=this.value"></td>
   <td><input value="${esc(d.nome)}" onchange="draft[${i}].nome=this.value"></td>
   <td><input type="number" style="width:70px" value="${d.ch}" onchange="draft[${i}].ch=+this.value"></td>
-  <td><input value="${esc(d.prereq.join(', '))}" onchange="draft[${i}].prereq=this.value.split(',').map(s=>s.trim()).filter(Boolean)"></td></tr>`).join('')}</table></div>
+  <td><input value="${esc(d.prereq.join(', '))}" onchange="draft[${i}].prereq=this.value.split(',').map(s=>s.trim()).filter(Boolean)"></td><td><input type="checkbox" ${d.obrig===false?'checked':''} onchange="draft[${i}].obrig=!this.checked"></td></tr>`).join('')}</table></div>
   <div class="row"><button class="b" onclick="confirmPpc()">Adicionar ao meu curso</button></div></div>`:''}`;
 }
 window.readPpc=async f=>{
