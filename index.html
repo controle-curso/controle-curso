@@ -95,7 +95,7 @@ const $=s=>document.querySelector(s);
 const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const norm=t=>String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
 const uid=()=>Math.random().toString(36).slice(2,9);
-const TABS=[['painel','Painel'],['disc','Disciplinas'],['comp','Complementares'],['ext','Extensão'],['grade','Grade horária'],['ppc','Importar PPC'],['conta','Conta']];
+const TABS=[['painel','Painel'],['disc','Disciplinas'],['opt','Optativas'],['comp','Complementares'],['ext','Extensão'],['grade','Grade horária'],['ppc','Importar PPC'],['conta','Conta']];
 
 function done(c){return c.status==='concluida'}
 function prereqOk(c){
@@ -114,11 +114,11 @@ function totals(){
 const pct=(a,b)=>b?Math.min(100,Math.round(a/b*100)):0;
 const bar=p=>`<div class="bar"><i style="width:${p}%"></i></div>`;
 
-const IC={painel:'📊',disc:'📚',comp:'🏅',ext:'🤝',grade:'🗓️',ppc:'📄',conta:'👤'};
+const IC={painel:'📊',disc:'📚',opt:'🧩',comp:'🏅',ext:'🤝',grade:'🗓️',ppc:'📄',conta:'👤'};
 function render(){
   if(!user){$('#tabs').innerHTML='';$('#view').innerHTML=vAuth();return}
   $('#tabs').innerHTML='<div class="tabs tabin">'+TABS.map(([k,l])=>`<button class="${tab===k?'on':''}" title="${l}" onclick="go('${k}')"><span class="ic">${IC[k]}</span>${l}</button>`).join('')+`<span class="muted" style="margin-left:auto;align-self:center">${esc(user)}</span></div>`;
-  $('#view').innerHTML=({painel:vPainel,disc:vDisc,comp:()=>vAct('comp'),ext:()=>vAct('ext'),grade:vGrade,conta:vConta,ppc:vPpc})[tab]();
+  $('#view').innerHTML=({painel:vPainel,disc:vDisc,opt:vOpt,comp:()=>vAct('comp'),ext:()=>vAct('ext'),grade:vGrade,conta:vConta,ppc:vPpc})[tab]();
 }
 window.go=k=>{tab=k;certDraft.dest='';render()};
 
@@ -148,32 +148,48 @@ function discCard(c){
       ${c.ementa?`<details><summary class="muted">Ementa / conteúdo</summary><div class="muted">${esc(c.ementa)}</div></details>`:''}</div>`
 }
 function vDisc(){
-  const q=norm(qDisc),base=S.cursos.filter(c=>!q||norm([c.nome,c.cod,c.fase?'fase '+c.fase:'',(c.prereq||[]).join(' ')].join(' ')).includes(q));
-  const obr=base.filter(c=>c.obrig!==false),opt=base.filter(c=>c.obrig===false);
-  const fases=[...new Set(obr.map(c=>c.fase||'—'))].sort((a,b)=>a.localeCompare(b,'pt',{numeric:true}));
+  const nOpt=S.cursos.filter(c=>c.obrig===false).length,q=norm(qDisc),base=S.cursos.filter(c=>c.obrig!==false).filter(c=>!q||norm([c.nome,c.cod,c.fase?'fase '+c.fase:'',(c.prereq||[]).join(' ')].join(' ')).includes(q));
+  const fases=[...new Set(base.map(c=>c.fase||'—'))].sort((a,b)=>a.localeCompare(b,'pt',{numeric:true}));
   const list=fases.map(f=>{
-    const cs=obr.filter(c=>(c.fase||'—')===f);
+    const cs=base.filter(c=>(c.fase||'—')===f);
     return `<h2 style="margin-top:16px">${f==='—'?'Sem fase definida':'Fase '+esc(f)} <span class="muted">· ${cs.reduce((a,c)=>a+c.ch,0)}h</span></h2>`+cs.map(c=>discCard(c)).join('');
   }).join('');
-  const optList=opt.length?`<h2 style="margin-top:26px;padding-top:14px;border-top:2px solid var(--bd)">Optativas <span class="muted">· ${opt.length} disciplina${opt.length>1?'s':''} · ${opt.filter(done).reduce((a,c)=>a+c.ch,0)}h concluídas de ${opt.reduce((a,c)=>a+c.ch,0)}h</span></h2>`+opt.map(c=>discCard(c)).join(''):'';
-  return `<div class="stk"><input id="qd" type="search" placeholder="🔍 Pesquisar disciplina, código, fase ou pré-requisito" value="${esc(qDisc)}" oninput="qSearch(this.value)" style="width:100%"></div>${q&&!base.length?'<p class="muted">Nenhuma disciplina encontrada.</p>':''}<div class="card"><h2>Adicionar disciplina</h2><div class="row">
+  return `<div class="stk"><input id="qd" type="search" placeholder="🔍 Pesquisar disciplina, código, fase ou pré-requisito" value="${esc(qDisc)}" oninput="qSearch(this.value)" style="width:100%"></div>${q&&!base.length?'<p class="muted">Nenhuma disciplina encontrada.</p>':''}${nOpt?`<p class="muted">${nOpt} optativa${nOpt>1?'s':''} ficam na aba <a style="cursor:pointer;color:var(--pri)" onclick="go('opt')">Optativas</a>.</p>`:''}<div class="card"><h2>Adicionar disciplina</h2><div class="row">
   <input id="nn" placeholder="Nome" style="flex:2;min-width:160px"><input id="nc" placeholder="Código" style="width:90px"><input id="nh" type="number" placeholder="Horas" style="width:90px"><input id="nf" placeholder="Fase" style="width:70px">
-  <input id="np" placeholder="Pré-requisitos (separe por vírgula)" style="flex:2;min-width:160px"><label class="muted"><input type="checkbox" id="no"> Optativa</label><button class="b" onclick="addC()">Adicionar</button></div></div>`+((list||optList)?list+optList:'<p class="muted">Nenhuma disciplina ainda.</p>');
+  <input id="np" placeholder="Pré-requisitos (separe por vírgula)" style="flex:2;min-width:160px"><label class="muted"><input type="checkbox" id="no"> Optativa</label><button class="b" onclick="addC()">Adicionar</button></div></div>`+(list||'<p class="muted">Nenhuma disciplina ainda.</p>');
 }
-let editId=null;
+let editId=null,qOpt='';
+function vOpt(){
+  const q=norm(qOpt),all=S.cursos.filter(c=>c.obrig===false);
+  const opt=all.filter(c=>!q||norm([c.nome,c.cod,(c.prereq||[]).join(' ')].join(' ')).includes(q));
+  const tot=all.reduce((a,c)=>a+c.ch,0),feito=all.filter(done).reduce((a,c)=>a+c.ch,0);
+  return `<div class="stk"><input id="qo" type="search" placeholder="🔍 Pesquisar optativa" value="${esc(qOpt)}" oninput="qSearchO(this.value)" style="width:100%"></div>
+  <div class="card"><div class="muted">Optativas concluídas</div><div class="big">${feito}h / ${tot}h</div>${bar(pct(feito,tot))}<div class="muted">${all.filter(done).length} de ${all.length} disciplinas</div></div>
+  <div class="card"><h2>Adicionar optativa</h2><div class="row">
+  <input id="on" placeholder="Nome" style="flex:2;min-width:160px"><input id="oc" placeholder="Código" style="width:90px"><input id="oh" type="number" placeholder="Horas" style="width:90px">
+  <input id="op" placeholder="Pré-requisitos (separe por vírgula)" style="flex:2;min-width:160px"><button class="b" onclick="addO()">Adicionar</button></div></div>`+
+  (opt.length?opt.map(c=>discCard(c)).join(''):`<p class="muted">${q?'Nenhuma optativa encontrada.':'Nenhuma optativa ainda. Adicione acima ou marque uma disciplina como optativa (clique em ✎ e marque "Optativa").'}</p>`)+
+  (all.length?'<p class="muted">Se alguma disciplina daqui não é optativa, clique em ✎ e desmarque "Optativa" para ela voltar à aba Disciplinas.</p>':'');
+}
+window.addO=()=>{
+  const nome=$('#on').value.trim(),ch=+$('#oh').value;if(!nome||!ch)return;
+  S.cursos.push({id:uid(),nome,cod:$('#oc').value.trim(),ch,fase:'',prereq:$('#op').value.split(',').map(t=>t.trim()).filter(Boolean),status:'pendente',obrig:false,ementa:'',ext:0});
+  save();render()};
+window.qSearchO=v=>{qOpt=v;render();const i=$('#qo');if(i){i.focus();i.setSelectionRange(v.length,v.length)}};
+
 function editForm(c){
   return `<div class="disc" style="border-color:var(--pri)"><b>Editar disciplina</b>
   <div class="row"><input id="en" value="${esc(c.nome)}" placeholder="Nome" style="flex:2;min-width:160px"><input id="ec" value="${esc(c.cod)}" placeholder="Código" style="width:90px"><input id="eh" type="number" value="${c.ch}" style="width:80px" title="Carga horária"><input id="ex" type="number" value="${c.ext||0}" style="width:80px" title="Horas de extensão"><input id="ef" value="${esc(c.fase)}" placeholder="Fase" style="width:70px"></div>
   <div class="row"><input id="ep" value="${esc((c.prereq||[]).join(', '))}" placeholder="Pré-requisitos (separe por vírgula)" style="flex:1;min-width:200px"></div>
   <textarea id="ee" placeholder="Ementa / conteúdo" style="min-height:60px">${esc(c.ementa)}</textarea>
-  <div class="row"><label><input type="checkbox" id="eo" ${c.obrig!==false?'checked':''}> Obrigatória</label><button class="b" onclick="saveC('${c.id}')">Salvar</button><button class="g" onclick="editId=null;render()">Cancelar</button></div></div>`;
+  <div class="row"><label><input type="checkbox" id="eo" ${c.obrig===false?'checked':''}> Optativa (vai para a aba Optativas)</label><button class="b" onclick="saveC('${c.id}')">Salvar</button><button class="g" onclick="editId=null;render()">Cancelar</button></div></div>`;
 }
 window.editC=id=>{editId=id;render()};
 window.saveC=id=>{
   const c=S.cursos.find(x=>x.id===id),nome=$('#en').value.trim(),ch=+$('#eh').value;
   if(!nome||!ch)return;
   if(nome!==c.nome)S.cursos.forEach(x=>{if(x.prereq)x.prereq=x.prereq.map(p=>p===c.nome?nome:p)});
-  Object.assign(c,{nome,cod:$('#ec').value.trim(),ch,ext:+$('#ex').value||0,fase:$('#ef').value.trim(),prereq:$('#ep').value.split(',').map(s=>s.trim()).filter(Boolean),ementa:$('#ee').value.trim(),obrig:$('#eo').checked});
+  Object.assign(c,{nome,cod:$('#ec').value.trim(),ch,ext:+$('#ex').value||0,fase:$('#ef').value.trim(),prereq:$('#ep').value.split(',').map(s=>s.trim()).filter(Boolean),ementa:$('#ee').value.trim(),obrig:!$('#eo').checked});
   editId=null;save();render();
 };
 window.addC=()=>{
@@ -286,7 +302,7 @@ window.parsePpc=()=>{
     if(/componentes?|disciplinas?/i.test(l)&&l.length<80&&/optativ/i.test(l)){obrig=false;continue}
     if(/componentes?|disciplinas?/i.test(l)&&l.length<80&&/obrigat[óo]ri/i.test(l)){obrig=true;continue}
     const sm=l.match(/^(\d{1,2})\s*[ªaºo°]?\s*(?:semestre|fase|m[oó]dulo|per[ií]odo)\b/i)||l.match(/^(?:semestre|fase|m[oó]dulo|per[ií]odo)\s*(\d{1,2})\b/i);
-    if(sm&&l.length<40){fase=sm[1];continue}
+    if(sm&&l.length<40){fase=sm[1];obrig=true;continue}
     if(/^total\b/i.test(l)||/componente curricular|^ch total|pr[eé]-?requisito\s*\|/i.test(l)||(/^(horas|ead|extens[aã]o|ch)\b/i.test(l)&&l.includes('|')&&!/\d/.test(l)))continue;
     let nums=[],head=[];
     if(l.includes('|')||lead){
@@ -306,7 +322,7 @@ window.parsePpc=()=>{
     }
     const nome=lead?'':(head[0]||''),pre=lead?head.join(' '):head.slice(1).join(' ');
     if(nums.length){
-      const a={y,fase,obrig,nums,parts:[]};
+      const a={y,fase:obrig?fase:'',obrig,nums,parts:[]};
       if(nome)a.parts.push({y,col:'n',t:nome});
       if(pre)a.parts.push({y,col:'p',t:pre});
       A.push(a);
@@ -512,7 +528,7 @@ window.useT=id=>{
   save();render();
 };
 let authMode='login',authErr='',authEmail='',delStep=false,fails={};
-function resetUI(){tab='painel';draft=[];certDraft={desc:'',horas:'',tipo:''};tdraft=newDraft();showAll=false;editId=null;delStep=false;qDisc=''}
+function resetUI(){tab='painel';draft=[];certDraft={desc:'',horas:'',tipo:''};tdraft=newDraft();showAll=false;editId=null;delStep=false;qDisc='';qOpt=''}
 function vAuth(){
   const reg=authMode==='reg',legacy=lsGet(KEY)&&!lsGet(LKEY),act=reg?'doReg()':'doLogin()';
   return `<div class="card" style="max-width:420px;margin:24px auto"><h2>${reg?'Criar conta':'Entrar'}</h2>
